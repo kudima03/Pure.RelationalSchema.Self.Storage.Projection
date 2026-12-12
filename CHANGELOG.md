@@ -6,6 +6,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.1.0-preview.6.4.1] — 2026-12-12
+
+### Fixed
+
+- `SchemaProjection` no longer merges indexes that differ only in column order, or foreign keys that pair the same columns differently. Each is now a separate row with its own link rows (#184).
+- `SchemaProjection` no longer emits duplicate link rows for a foreign key that is listed more than once in a schema (#184).
+- The README license badge now links to the existing `LICENSE` file (#185).
+
 ## [0.1.0-preview.6.4.0] — 2026-11-11
 
 ### Added
