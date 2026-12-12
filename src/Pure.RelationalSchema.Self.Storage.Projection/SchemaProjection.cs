@@ -1,4 +1,6 @@
 using System.Collections;
+using Pure.HashCodes;
+using Pure.HashCodes.Abstractions;
 using Pure.Primitives.String.Operations;
 using Pure.RelationalSchema.Abstractions.Column;
 using Pure.RelationalSchema.Abstractions.ColumnType;
@@ -60,10 +62,10 @@ public sealed record SchemaProjection : IEnumerable<IGrouping<ITable, IRow>>
         >(
             _schema
                 .Tables.SelectMany(x => x.Indexes)
-                .DistinctBy(x => new HexString(new IndexHash(x)).TextValue),
+                .DistinctBy(x => new HexString(OrderedIndexHash(x)).TextValue),
             x => x,
             x => new IndexProjection(x),
-            x => new IndexHash(x)
+            OrderedIndexHash
         );
 
         yield return new Grouping(new IndexesTable(), indexes.Values);
@@ -115,21 +117,21 @@ public sealed record SchemaProjection : IEnumerable<IGrouping<ITable, IRow>>
         IReadOnlyDictionary<IForeignKey, IRow> foreignKeys =
             new Collections.Generic.Dictionary<IForeignKey, IForeignKey, IRow>(
                 _schema.ForeignKeys.DistinctBy(x =>
-                    new HexString(new ForeignKeyHash(x)).TextValue
+                    new HexString(PairedForeignKeyHash(x)).TextValue
                 ),
                 x => x,
                 x => new ForeignKeyProjection(
                     tables[x.ReferencingTable].Cells[pkColumn].Value,
                     tables[x.ReferencedTable].Cells[pkColumn].Value
                 ),
-                x => new ForeignKeyHash(x)
+                PairedForeignKeyHash
             );
 
         yield return new Grouping(new ForeignKeysTable(), foreignKeys.Values);
 
         yield return new Grouping(
             new ForeignKeysToReferencingColumnsTable(),
-            _schema.ForeignKeys.SelectMany(fk =>
+            foreignKeys.Keys.SelectMany(fk =>
                 fk.ReferencingColumns.Select(
                     x => new ForeignKeyToReferencingColumnProjection(
                         columns[x].Cells[pkColumn].Value,
@@ -142,7 +144,7 @@ public sealed record SchemaProjection : IEnumerable<IGrouping<ITable, IRow>>
 
         yield return new Grouping(
             new ForeignKeysToReferencedColumnsTable(),
-            _schema.ForeignKeys.SelectMany(fk =>
+            foreignKeys.Keys.SelectMany(fk =>
                 fk.ReferencedColumns.Select(
                     x => new ForeignKeyToReferencingColumnProjection(
                         columns[x].Cells[pkColumn].Value,
@@ -174,6 +176,35 @@ public sealed record SchemaProjection : IEnumerable<IGrouping<ITable, IRow>>
                 new SchemasToForeignKeysTable().Columns
             ))
         );
+
+        IDeterminedHash OrderedColumnsHash(IEnumerable<IColumn> orderedColumns)
+        {
+            return new DeterminedHash(orderedColumns.SelectMany(x => new ColumnHash(x)));
+        }
+
+        // IndexHash ignores the order of the columns, which is part of an index.
+        IDeterminedHash OrderedIndexHash(IIndex index)
+        {
+            return new IndexHash(index.IsUnique, OrderedColumnsHash(index.Columns));
+        }
+
+        // ForeignKeyHash ignores which referencing column is paired with which
+        // referenced column, so the pairs are added to it. Their order is ignored.
+        IDeterminedHash PairedForeignKeyHash(IForeignKey foreignKey)
+        {
+            return new DeterminedHash(
+                [
+                    new ForeignKeyHash(foreignKey),
+                    new DeterminedHash(
+                        foreignKey.ReferencingColumns.Zip(
+                            foreignKey.ReferencedColumns,
+                            (referencing, referenced) =>
+                                OrderedColumnsHash([referencing, referenced])
+                        )
+                    ),
+                ]
+            );
+        }
     }
 
     IEnumerator IEnumerable.GetEnumerator()

@@ -40,6 +40,13 @@ Projects an `ISchema` into normalized storage rows for the **Pure** relational s
 
 Each entity is identified by a ULID-based UUID cell and deduplicated by a content hash computed over the entity's structural fields.
 
+Indexes and foreign keys are deduplicated more strictly than `IndexHash` and `ForeignKeyHash` compare them:
+
+- two indexes share a row only when they have the same uniqueness and the same columns in the same order, so indexes on `(a, b)` and `(b, a)` are stored as two indexes;
+- two foreign keys share a row only when they connect the same tables and pair the same referencing columns with the same referenced columns, so `child(x, y) -> parent(a, b)` and `child(x, y) -> parent(b, a)` are stored as two foreign keys, while `child(y, x) -> parent(b, a)` is the same foreign key as the first one.
+
+The link rows of an index or a foreign key (`IndexesToColumnsTable`, `ForeignKeysToReferencingColumnsTable`, `ForeignKeysToReferencedColumnsTable`) are emitted once per stored entity, in the column order of its first occurrence in the schema. The link tables have no position column, so that order is carried only by the order of the rows.
+
 ## Design Principles
 
 - **Self-describing** — the target tables are defined by `Pure.RelationalSchema.Self.Schema`, so the meta-model describes itself.
