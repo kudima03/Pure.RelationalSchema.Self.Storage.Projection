@@ -5,7 +5,7 @@ Projects an `ISchema` into normalized storage rows for the **Pure** relational s
 [![.NET build & test](https://github.com/kudima03/Pure.RelationalSchema.Self.Storage.Projection/actions/workflows/build-and-test.yml/badge.svg?branch=main)](https://github.com/kudima03/Pure.RelationalSchema.Self.Storage.Projection/actions/workflows/build-and-test.yml)
 [![Build and Deploy](https://github.com/kudima03/Pure.RelationalSchema.Self.Storage.Projection/actions/workflows/publish-nuget.yml/badge.svg?branch=main)](https://github.com/kudima03/Pure.RelationalSchema.Self.Storage.Projection/actions/workflows/publish-nuget.yml)
 [![NuGet](https://img.shields.io/nuget/v/Pure.RelationalSchema.Self.Storage.Projection)](https://www.nuget.org/packages/Pure.RelationalSchema.Self.Storage.Projection)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.txt)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/kudima03/Pure.RelationalSchema.Self.Storage.Projection/blob/main/LICENSE)
 
 ## Overview
 
