@@ -25,6 +25,17 @@ public sealed record SchemaProjection : IEnumerable<IGrouping<ITable, IRow>>
 
     public IEnumerator<IGrouping<ITable, IRow>> GetEnumerator()
     {
+        if (
+            _schema.ForeignKeys.Any(x =>
+                x.ReferencingColumns.Count() != x.ReferencedColumns.Count()
+            )
+        )
+        {
+            throw new ArgumentException(
+                "Foreign key has different numbers of referencing and referenced columns."
+            );
+        }
+
         IColumn pkColumn = new UuidColumn();
 
         IReadOnlyDictionary<IColumnType, IRow> columnTypes =

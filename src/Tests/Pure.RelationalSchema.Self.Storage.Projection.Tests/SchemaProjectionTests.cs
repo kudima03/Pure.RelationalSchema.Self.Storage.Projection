@@ -717,6 +717,54 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
     }
 
     [Fact]
+    public void ThrowsExceptionOnMoreReferencedThanReferencingColumns()
+    {
+        IColumn a = new ModelColumn(new String("a"), new IntColumnType());
+        IColumn b = new ModelColumn(new String("b"), new IntColumnType());
+        IColumn x = new ModelColumn(new String("x"), new IntColumnType());
+        ITable parent = new ModelTable(new String("parent"), [a, b], []);
+        ITable child = new ModelTable(new String("child"), [x], []);
+
+        ArgumentException exception = Assert.Throws<ArgumentException>(() =>
+            new SchemaProjection(
+                new ModelSchema(
+                    new String("s7"),
+                    [parent, child],
+                    [
+                        new ModelForeignKey(child, [x], parent, [a]),
+                        new ModelForeignKey(child, [x], parent, [a, b]),
+                    ]
+                )
+            ).First()
+        );
+
+        Assert.Equal(
+            "Foreign key has different numbers of referencing and referenced columns.",
+            exception.Message
+        );
+    }
+
+    [Fact]
+    public void ThrowsExceptionOnMoreReferencingThanReferencedColumns()
+    {
+        IColumn a = new ModelColumn(new String("a"), new IntColumnType());
+        IColumn x = new ModelColumn(new String("x"), new IntColumnType());
+        IColumn y = new ModelColumn(new String("y"), new IntColumnType());
+        ITable parent = new ModelTable(new String("parent"), [a], []);
+        ITable child = new ModelTable(new String("child"), [x, y], []);
+
+        _ = Assert.Throws<ArgumentException>(() =>
+            new SchemaProjection(
+                new ModelSchema(
+                    new String("s8"),
+                    [parent, child],
+                    [new ModelForeignKey(child, [x, y], parent, [a])]
+                )
+            ).First()
+        );
+    }
+
+    [Fact]
     public void ProduceTableColumnPositionsInColumnOrder()
     {
         IColumn c = new ModelColumn(new String("c"), new IntColumnType());
