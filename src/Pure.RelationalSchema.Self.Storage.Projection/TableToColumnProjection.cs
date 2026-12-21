@@ -1,5 +1,6 @@
 using Pure.Collections.Generic;
 using Pure.Primitives.Abstractions.Guid;
+using Pure.Primitives.Abstractions.Number;
 using Pure.Primitives.Abstractions.String;
 using Pure.RelationalSchema.Abstractions.Column;
 using Pure.RelationalSchema.HashCodes;
@@ -13,16 +14,30 @@ namespace Pure.RelationalSchema.Self.Storage.Projection;
 
 internal sealed record TableToColumnProjection : IRow
 {
-    public TableToColumnProjection(IGuid referenceToColumn, IGuid referenceToTable)
-        : this(new String(referenceToColumn), new String(referenceToTable)) { }
+    public TableToColumnProjection(
+        IGuid referenceToColumn,
+        IGuid referenceToTable,
+        INumber<int> position
+    )
+        : this(new String(referenceToColumn), new String(referenceToTable), position) { }
 
-    public TableToColumnProjection(IString referenceToColumn, IString referenceToTable)
-        : this(referenceToColumn, referenceToTable, new TablesToColumnsTable().Columns)
+    public TableToColumnProjection(
+        IString referenceToColumn,
+        IString referenceToTable,
+        INumber<int> position
+    )
+        : this(
+            referenceToColumn,
+            referenceToTable,
+            position,
+            new TablesToColumnsTable().Columns
+        )
     { }
 
     public TableToColumnProjection(
         IString referenceToColumn,
         IString referenceToTable,
+        INumber<int> position,
         IEnumerable<IColumn> columns
     )
         : this(
@@ -39,6 +54,10 @@ internal sealed record TableToColumnProjection : IRow
                         new KeyValuePair<IColumn, ICell>(
                             new ReferenceToTableColumn(),
                             new Cell(referenceToTable)
+                        ),
+                        new KeyValuePair<IColumn, ICell>(
+                            new PositionColumn(),
+                            new Cell(new String(position))
                         ),
                     ],
                     column => new ColumnHash(column)

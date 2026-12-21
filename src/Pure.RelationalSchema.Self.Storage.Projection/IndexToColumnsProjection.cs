@@ -1,5 +1,6 @@
 using Pure.Collections.Generic;
 using Pure.Primitives.Abstractions.Guid;
+using Pure.Primitives.Abstractions.Number;
 using Pure.Primitives.Abstractions.String;
 using Pure.RelationalSchema.Abstractions.Column;
 using Pure.RelationalSchema.HashCodes;
@@ -13,16 +14,30 @@ namespace Pure.RelationalSchema.Self.Storage.Projection;
 
 internal sealed record IndexToColumnsProjection : IRow
 {
-    public IndexToColumnsProjection(IGuid referenceToIndex, IGuid referenceToColumn)
-        : this(new String(referenceToIndex), new String(referenceToColumn)) { }
+    public IndexToColumnsProjection(
+        IGuid referenceToIndex,
+        IGuid referenceToColumn,
+        INumber<int> position
+    )
+        : this(new String(referenceToIndex), new String(referenceToColumn), position) { }
 
-    public IndexToColumnsProjection(IString referenceToIndex, IString referenceToColumn)
-        : this(referenceToIndex, referenceToColumn, new IndexesToColumnsTable().Columns)
+    public IndexToColumnsProjection(
+        IString referenceToIndex,
+        IString referenceToColumn,
+        INumber<int> position
+    )
+        : this(
+            referenceToIndex,
+            referenceToColumn,
+            position,
+            new IndexesToColumnsTable().Columns
+        )
     { }
 
     public IndexToColumnsProjection(
         IString referenceToIndex,
         IString referenceToColumn,
+        INumber<int> position,
         IEnumerable<IColumn> columns
     )
         : this(
@@ -39,6 +54,10 @@ internal sealed record IndexToColumnsProjection : IRow
                         new KeyValuePair<IColumn, ICell>(
                             new ReferenceToColumnColumn(),
                             new Cell(referenceToColumn)
+                        ),
+                        new KeyValuePair<IColumn, ICell>(
+                            new PositionColumn(),
+                            new Cell(new String(position))
                         ),
                     ],
                     column => new ColumnHash(column)
