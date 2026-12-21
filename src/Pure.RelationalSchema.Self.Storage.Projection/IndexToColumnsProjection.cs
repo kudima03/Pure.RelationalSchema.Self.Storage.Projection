@@ -73,4 +73,19 @@ internal sealed record IndexToColumnsProjection : IRow
     }
 
     public IReadOnlyDictionary<IColumn, ICell> Cells { get; }
+
+    public bool Equals(IndexToColumnsProjection? other)
+    {
+        throw new NotSupportedException();
+    }
+
+    public override int GetHashCode()
+    {
+        throw new NotSupportedException();
+    }
+
+    public override string ToString()
+    {
+        throw new NotSupportedException();
+    }
 }

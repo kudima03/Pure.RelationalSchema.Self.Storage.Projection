@@ -72,4 +72,19 @@ internal sealed record ForeignKeyToColumnsProjection : IRow
     }
 
     public IReadOnlyDictionary<IColumn, ICell> Cells { get; }
+
+    public bool Equals(ForeignKeyToColumnsProjection? other)
+    {
+        throw new NotSupportedException();
+    }
+
+    public override int GetHashCode()
+    {
+        throw new NotSupportedException();
+    }
+
+    public override string ToString()
+    {
+        throw new NotSupportedException();
+    }
 }

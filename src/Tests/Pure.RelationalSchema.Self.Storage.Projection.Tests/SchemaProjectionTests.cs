@@ -913,6 +913,57 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
     }
 
     [Fact]
+    public void ThrowsExceptionOnEquals()
+    {
+        ISchema schema = new RelationalSchemaSchema();
+        _ = Assert.Throws<NotSupportedException>(() =>
+            new SchemaProjection(schema).Equals(new SchemaProjection(schema))
+        );
+    }
+
+    [Fact]
+    public void ThrowsExceptionOnEqualsWithAnotherType()
+    {
+        _ = Assert.Throws<NotSupportedException>(() =>
+            new SchemaProjection(new RelationalSchemaSchema()).Equals(new object())
+        );
+    }
+
+    [Fact]
+    public void SchemaEntityProjectionThrowsExceptionOnEquals()
+    {
+        ISchema schema = new RelationalSchemaSchema();
+        _ = Assert.Throws<NotSupportedException>(() =>
+            new SchemaEntityProjection(schema).Equals(new SchemaEntityProjection(schema))
+        );
+    }
+
+    [Fact]
+    public void RowsAndCellsThrowExceptionOnEqualsGetHashCodeAndToString()
+    {
+        IReadOnlyCollection<object> items =
+        [
+            .. new SchemaProjection(new RelationalSchemaSchema())
+                .SelectMany(group => group)
+                .SelectMany(row => new object[] { row }.Concat(row.Cells.Values)),
+        ];
+
+        Assert.All(
+            items,
+            item =>
+            {
+                _ = Assert.Throws<NotSupportedException>(() => item.Equals(item));
+                _ = Assert.Throws<NotSupportedException>(() => item.GetHashCode());
+                _ = Assert.Throws<NotSupportedException>(() => item.ToString());
+            }
+        );
+        Assert.Contains(
+            items,
+            x => x.GetType().Name.StartsWith("CellSwitch", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
     public void ThrowsExceptionOnGetHashCode()
     {
         _ = Assert.Throws<NotSupportedException>(() =>

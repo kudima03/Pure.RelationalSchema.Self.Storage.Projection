@@ -180,6 +180,10 @@ public sealed record SchemaProjection : IEnumerable<IGrouping<ITable, IRow>>
         return GetEnumerator();
     }
 
+    public bool Equals(SchemaProjection? other)
+    {
+        throw new NotSupportedException();
+    }
 
     public override int GetHashCode()
     {
