@@ -50,6 +50,11 @@ internal sealed record CellSwitch<TSelector> : ICell
         }
     }
 
+    public bool Equals(CellSwitch<TSelector>? other)
+    {
+        throw new NotSupportedException();
+    }
+
     public override int GetHashCode()
     {
         throw new NotSupportedException();

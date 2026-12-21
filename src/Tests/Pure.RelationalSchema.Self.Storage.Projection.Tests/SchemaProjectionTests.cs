@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using Pure.HashCodes;
 using Pure.Primitives.Bool;
 using Pure.Primitives.String.Operations;
@@ -48,7 +49,7 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
                 new SchemaProjection(new RelationalSchemaSchema())
             );
 
-        Assert.Equal(145, a.Sum(x => x.Value.Count()));
+        Assert.Equal(141, a.Sum(x => x.Value.Count()));
     }
 
     [Fact]
@@ -401,12 +402,12 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
     }
 
     [Fact]
-    public void ProduceCorrectColumnsInForeignKeysToReferencingColumnsRows()
+    public void ProduceCorrectColumnsInForeignKeysToColumnsRows()
     {
         ISchema schema = new RelationalSchemaSchema();
         IGrouping<ITable, IRow> projection = new SchemaProjection(schema).Single(x =>
             new TableHash(x.Key).SequenceEqual(
-                new TableHash(new ForeignKeysToReferencingColumnsTable())
+                new TableHash(new ForeignKeysToColumnsTable())
             )
         );
 
@@ -424,56 +425,17 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
     }
 
     [Fact]
-    public void ProduceCorrectForeignKeysToReferencingColumnsRowsCount()
+    public void ProduceCorrectForeignKeysToColumnsRowsCount()
     {
         ISchema schema = new RelationalSchemaSchema();
         IGrouping<ITable, IRow> projection = new SchemaProjection(schema).Single(x =>
             new TableHash(x.Key).SequenceEqual(
-                new TableHash(new ForeignKeysToReferencingColumnsTable())
+                new TableHash(new ForeignKeysToColumnsTable())
             )
         );
 
         Assert.Equal(
             schema.ForeignKeys.Sum(x => x.ReferencingColumns.Count()),
-            projection.Count()
-        );
-    }
-
-    [Fact]
-    public void ProduceCorrectColumnsInForeignKeysToReferencedColumnsRows()
-    {
-        ISchema schema = new RelationalSchemaSchema();
-        IGrouping<ITable, IRow> projection = new SchemaProjection(schema).Single(x =>
-            new TableHash(x.Key).SequenceEqual(
-                new TableHash(new ForeignKeysToReferencedColumnsTable())
-            )
-        );
-
-        Assert.True(
-            projection.All(row =>
-                new DeterminedHash(
-                    row.Cells.Keys.Select(column => new ColumnHash(column))
-                ).SequenceEqual(
-                    new DeterminedHash(
-                        projection.Key.Columns.Select(column => new ColumnHash(column))
-                    )
-                )
-            )
-        );
-    }
-
-    [Fact]
-    public void ProduceCorrectForeignKeysToReferencedColumnsRowsCount()
-    {
-        ISchema schema = new RelationalSchemaSchema();
-        IGrouping<ITable, IRow> projection = new SchemaProjection(schema).Single(x =>
-            new TableHash(x.Key).SequenceEqual(
-                new TableHash(new ForeignKeysToReferencedColumnsTable())
-            )
-        );
-
-        Assert.Equal(
-            schema.ForeignKeys.Sum(x => x.ReferencedColumns.Count()),
             projection.Count()
         );
     }
@@ -672,7 +634,7 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
     }
 
     [Fact]
-    public void ProduceSingleForeignKeyForSameColumnsPairingInDifferentOrder()
+    public void ProduceSeparateForeignKeysForSameColumnsPairingInDifferentOrder()
     {
         IColumn a = new ModelColumn(new String("a"), new IntColumnType());
         IColumn b = new ModelColumn(new String("b"), new IntColumnType());
@@ -694,8 +656,8 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
             ),
         ];
 
-        Assert.Equal(["x,y->a,b", "x,y->a,b"], SchemaForeignKeys(projection));
-        _ = Assert.Single(Rows(projection, new ForeignKeysTable()));
+        Assert.Equal(["x,y->a,b", "y,x->b,a"], SchemaForeignKeys(projection));
+        Assert.Equal(2, Rows(projection, new ForeignKeysTable()).Count());
     }
 
     [Fact]
@@ -723,14 +685,7 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
 
         Assert.Equal(["x,y->a,b", "x,y->a,b"], SchemaForeignKeys(projection));
         _ = Assert.Single(Rows(projection, new ForeignKeysTable()));
-        Assert.Equal(
-            2,
-            Rows(projection, new ForeignKeysToReferencingColumnsTable()).Count()
-        );
-        Assert.Equal(
-            2,
-            Rows(projection, new ForeignKeysToReferencedColumnsTable()).Count()
-        );
+        Assert.Equal(2, Rows(projection, new ForeignKeysToColumnsTable()).Count());
     }
 
     [Fact]
@@ -759,6 +714,301 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
 
         Assert.Equal(["x->a", "x->a", "x->a"], SchemaForeignKeys(projection));
         Assert.Equal(3, Rows(projection, new ForeignKeysTable()).Count());
+    }
+
+    [Fact]
+    public void ThrowsExceptionOnMoreReferencedThanReferencingColumns()
+    {
+        IColumn a = new ModelColumn(new String("a"), new IntColumnType());
+        IColumn b = new ModelColumn(new String("b"), new IntColumnType());
+        IColumn x = new ModelColumn(new String("x"), new IntColumnType());
+        ITable parent = new ModelTable(new String("parent"), [a, b], []);
+        ITable child = new ModelTable(new String("child"), [x], []);
+
+        ArgumentException exception = Assert.Throws<ArgumentException>(() =>
+            new SchemaProjection(
+                new ModelSchema(
+                    new String("s7"),
+                    [parent, child],
+                    [
+                        new ModelForeignKey(child, [x], parent, [a]),
+                        new ModelForeignKey(child, [x], parent, [a, b]),
+                    ]
+                )
+            ).First()
+        );
+
+        Assert.Equal(
+            "Foreign key has different numbers of referencing and referenced columns.",
+            exception.Message
+        );
+    }
+
+    [Fact]
+    public void ThrowsExceptionOnMoreReferencingThanReferencedColumns()
+    {
+        IColumn a = new ModelColumn(new String("a"), new IntColumnType());
+        IColumn x = new ModelColumn(new String("x"), new IntColumnType());
+        IColumn y = new ModelColumn(new String("y"), new IntColumnType());
+        ITable parent = new ModelTable(new String("parent"), [a], []);
+        ITable child = new ModelTable(new String("child"), [x, y], []);
+
+        _ = Assert.Throws<ArgumentException>(() =>
+            new SchemaProjection(
+                new ModelSchema(
+                    new String("s8"),
+                    [parent, child],
+                    [new ModelForeignKey(child, [x, y], parent, [a])]
+                )
+            ).First()
+        );
+    }
+
+    [Fact]
+    public void ProduceTableColumnPositionsInColumnOrder()
+    {
+        IColumn c = new ModelColumn(new String("c"), new IntColumnType());
+        IColumn a = new ModelColumn(new String("a"), new IntColumnType());
+        IColumn b = new ModelColumn(new String("b"), new IntColumnType());
+        IReadOnlyCollection<IGrouping<ITable, IRow>> projection =
+        [
+            .. new SchemaProjection(
+                new ModelSchema(
+                    new String("s4"),
+                    [new ModelTable(new String("t"), [c, a, b], [])],
+                    []
+                )
+            ),
+        ];
+
+        IRow[] rows =
+        [
+            .. Rows(projection, new TablesToColumnsTable()).OrderBy(PositionOf),
+        ];
+
+        Assert.Equal([0, 1, 2], rows.Select(PositionOf));
+        Assert.Equal(
+            "c,a,b",
+            ColumnNames(projection, rows, new ReferenceToColumnColumn())
+        );
+    }
+
+    [Fact]
+    public void ProduceSeparatePositionsForSharedColumnInSeveralTables()
+    {
+        IColumn a = new ModelColumn(new String("a"), new IntColumnType());
+        IColumn b = new ModelColumn(new String("b"), new IntColumnType());
+        IReadOnlyCollection<IGrouping<ITable, IRow>> projection =
+        [
+            .. new SchemaProjection(
+                new ModelSchema(
+                    new String("s5"),
+                    [
+                        new ModelTable(new String("t1"), [a, b], []),
+                        new ModelTable(new String("t2"), [b, a], []),
+                    ],
+                    []
+                )
+            ),
+        ];
+
+        Assert.Equal(2, Rows(projection, new ColumnsTable()).Count());
+        Assert.Equal(
+            ["t1:a,b", "t2:b,a"],
+            Rows(projection, new SchemasToTablesTable())
+                .Select(x => x.Cells[new ReferenceToTableColumn()].Value.TextValue)
+                .Select(tableId =>
+                    Rows(projection, new TablesTable())
+                            .Single(x =>
+                                x.Cells[new UuidColumn()].Value.TextValue == tableId
+                            )
+                            .Cells[new NameColumn()]
+                            .Value.TextValue
+                        + ":"
+                        + OwnedColumns(
+                            projection,
+                            new TablesToColumnsTable(),
+                            new ReferenceToTableColumn(),
+                            tableId
+                        )
+                )
+        );
+    }
+
+    [Fact]
+    public void ProduceIndexColumnPositionsInColumnOrder()
+    {
+        IColumn userId = new ModelColumn(new String("user_id"), new UuidColumnType());
+        IColumn groupId = new ModelColumn(new String("group_id"), new UuidColumnType());
+        IReadOnlyCollection<IGrouping<ITable, IRow>> projection =
+        [
+            .. new SchemaProjection(
+                new ModelSchema(
+                    new String("s1"),
+                    [
+                        new ModelTable(
+                            new String("membership"),
+                            [userId, groupId],
+                            [new ModelIndex(new False(), [groupId, userId])]
+                        ),
+                    ],
+                    []
+                )
+            ),
+        ];
+
+        IRow[] rows =
+        [
+            .. Rows(projection, new IndexesToColumnsTable())
+                .OrderBy(PositionOf),
+        ];
+
+        Assert.Equal([0, 1], rows.Select(PositionOf));
+        Assert.Equal(
+            "group_id,user_id",
+            ColumnNames(projection, rows, new ReferenceToColumnColumn())
+        );
+    }
+
+    [Fact]
+    public void ProduceForeignKeyColumnPairsWithPositions()
+    {
+        IColumn a = new ModelColumn(new String("a"), new IntColumnType());
+        IColumn b = new ModelColumn(new String("b"), new IntColumnType());
+        IColumn x = new ModelColumn(new String("x"), new IntColumnType());
+        IColumn y = new ModelColumn(new String("y"), new IntColumnType());
+        ITable parent = new ModelTable(new String("parent"), [a, b], []);
+        ITable child = new ModelTable(new String("child"), [x, y], []);
+        IReadOnlyCollection<IGrouping<ITable, IRow>> projection =
+        [
+            .. new SchemaProjection(
+                new ModelSchema(
+                    new String("s2"),
+                    [parent, child],
+                    [new ModelForeignKey(child, [y, x], parent, [b, a])]
+                )
+            ),
+        ];
+
+        IRow[] rows =
+        [
+            .. Rows(projection, new ForeignKeysToColumnsTable())
+                .OrderBy(PositionOf),
+        ];
+
+        Assert.Equal([0, 1], rows.Select(PositionOf));
+        Assert.Equal(
+            "y,x",
+            ColumnNames(projection, rows, new ReferencingColumnColumn())
+        );
+        Assert.Equal(
+            "b,a",
+            ColumnNames(projection, rows, new ReferencedColumnColumn())
+        );
+    }
+
+    [Fact]
+    public void ProduceUniquePositionsPerOwner()
+    {
+        IReadOnlyCollection<IGrouping<ITable, IRow>> projection =
+        [
+            .. new SchemaProjection(new RelationalSchemaSchema()),
+        ];
+
+        (ITable, IColumn)[] links =
+        [
+            (new TablesToColumnsTable(), new ReferenceToTableColumn()),
+            (new IndexesToColumnsTable(), new ReferenceToIndexColumn()),
+            (new ForeignKeysToColumnsTable(), new ReferenceToForeignKeyColumn()),
+        ];
+
+        Assert.All(
+            links,
+            link =>
+                Assert.All(
+                    Rows(projection, link.Item1)
+                        .GroupBy(x => x.Cells[link.Item2].Value.TextValue),
+                    owner =>
+                        Assert.Equal(
+                            Enumerable.Range(0, owner.Count()),
+                            owner.Select(x => PositionOf(x)).Order()
+                        )
+                )
+        );
+    }
+
+    [Fact]
+    public void ProduceTableColumnLinksOncePerStoredTable()
+    {
+        IColumn a = new ModelColumn(new String("a"), new IntColumnType());
+        IColumn b = new ModelColumn(new String("b"), new IntColumnType());
+        IReadOnlyCollection<IGrouping<ITable, IRow>> projection =
+        [
+            .. new SchemaProjection(
+                new ModelSchema(
+                    new String("s6"),
+                    [
+                        new ModelTable(new String("t"), [a, b], []),
+                        new ModelTable(new String("t"), [b, a], []),
+                    ],
+                    []
+                )
+            ),
+        ];
+
+        _ = Assert.Single(Rows(projection, new TablesTable()));
+        Assert.Equal(2, Rows(projection, new TablesToColumnsTable()).Count());
+    }
+
+    [Fact]
+    public void ThrowsExceptionOnEquals()
+    {
+        ISchema schema = new RelationalSchemaSchema();
+        _ = Assert.Throws<NotSupportedException>(() =>
+            new SchemaProjection(schema).Equals(new SchemaProjection(schema))
+        );
+    }
+
+    [Fact]
+    public void ThrowsExceptionOnEqualsWithAnotherType()
+    {
+        _ = Assert.Throws<NotSupportedException>(() =>
+            new SchemaProjection(new RelationalSchemaSchema()).Equals(new object())
+        );
+    }
+
+    [Fact]
+    public void SchemaEntityProjectionThrowsExceptionOnEquals()
+    {
+        ISchema schema = new RelationalSchemaSchema();
+        _ = Assert.Throws<NotSupportedException>(() =>
+            new SchemaEntityProjection(schema).Equals(new SchemaEntityProjection(schema))
+        );
+    }
+
+    [Fact]
+    public void RowsAndCellsThrowExceptionOnEqualsGetHashCodeAndToString()
+    {
+        IReadOnlyCollection<object> items =
+        [
+            .. new SchemaProjection(new RelationalSchemaSchema())
+                .SelectMany(group => group)
+                .SelectMany(row => new object[] { row }.Concat(row.Cells.Values)),
+        ];
+
+        Assert.All(
+            items,
+            item =>
+            {
+                _ = Assert.Throws<NotSupportedException>(() => item.Equals(item));
+                _ = Assert.Throws<NotSupportedException>(() => item.GetHashCode());
+                _ = Assert.Throws<NotSupportedException>(() => item.ToString());
+            }
+        );
+        Assert.Contains(
+            items,
+            x => x.GetType().Name.StartsWith("CellSwitch", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -800,22 +1050,44 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
         return Rows(projection, new SchemasToForeignKeysTable())
             .Select(x => x.Cells[new ReferenceToForeignKeyColumn()].Value.TextValue)
             .Select(foreignKeyId =>
-                string.Join(
+            {
+                IReadOnlyCollection<IRow> pairs =
+                [
+                    .. Rows(projection, new ForeignKeysToColumnsTable())
+                        .Where(x =>
+                            x.Cells[new ReferenceToForeignKeyColumn()].Value.TextValue
+                            == foreignKeyId
+                        )
+                        .OrderBy(x => PositionOf(x)),
+                ];
+
+                return string.Join(
                     "->",
-                    OwnedColumns(
-                        projection,
-                        new ForeignKeysToReferencingColumnsTable(),
-                        new ReferenceToForeignKeyColumn(),
-                        foreignKeyId
-                    ),
-                    OwnedColumns(
-                        projection,
-                        new ForeignKeysToReferencedColumnsTable(),
-                        new ReferenceToForeignKeyColumn(),
-                        foreignKeyId
-                    )
+                    ColumnNames(projection, pairs, new ReferencingColumnColumn()),
+                    ColumnNames(projection, pairs, new ReferencedColumnColumn())
+                );
+            });
+    }
+
+    private static string ColumnNames(
+        IReadOnlyCollection<IGrouping<ITable, IRow>> projection,
+        IEnumerable<IRow> orderedRows,
+        IColumn referenceToColumn
+    )
+    {
+        return string.Join(
+            ',',
+            orderedRows
+                .Select(x => x.Cells[referenceToColumn].Value.TextValue)
+                .Select(columnId =>
+                    Rows(projection, new ColumnsTable())
+                        .Single(x =>
+                            x.Cells[new UuidColumn()].Value.TextValue == columnId
+                        )
+                        .Cells[new NameColumn()]
+                        .Value.TextValue
                 )
-            );
+        );
     }
 
     private static string OwnedColumns(
@@ -825,19 +1097,20 @@ public sealed record SchemaProjectionTests : IClassFixture<DatabaseFixture>
         string ownerId
     )
     {
-        return string.Join(
-            ',',
+        return ColumnNames(
+            projection,
             Rows(projection, linkTable)
                 .Where(x => x.Cells[referenceToOwner].Value.TextValue == ownerId)
-                .Select(x => x.Cells[new ReferenceToColumnColumn()].Value.TextValue)
-                .Select(columnId =>
-                    Rows(projection, new ColumnsTable())
-                        .Single(x =>
-                            x.Cells[new UuidColumn()].Value.TextValue == columnId
-                        )
-                        .Cells[new NameColumn()]
-                        .Value.TextValue
-                )
+                .OrderBy(PositionOf),
+            new ReferenceToColumnColumn()
+        );
+    }
+
+    private static int PositionOf(IRow row)
+    {
+        return int.Parse(
+            row.Cells[new PositionColumn()].Value.TextValue,
+            CultureInfo.InvariantCulture
         );
     }
 
